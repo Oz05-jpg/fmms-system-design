@@ -117,13 +117,13 @@ flowchart TB
 
 **Monitored equipment (initial deployment)**
 
-| Machine | Code | Production stage | PLC | Protocol | Monitored channels |
-|---|---|---|---|---|---|
-| Curing Press #1 | `CP-001` | Stage 5 — Curing | Mitsubishi Q-Series | Modbus TCP | Temperature, Pressure, Vibration |
-| Extruder #2 | `EX-002` | Stage 3A — Component Prep | Mitsubishi FX-Series | Modbus TCP | Heater-zone temp, Motor current, Screw speed |
-| Banbury Mixer #1 | `BM-001` | Stage 2 — Internal Mixing | Mitsubishi iQ-R | OPC-UA | Bearing vibration, Motor temp, Power consumption |
+| Machine | Code | Production stage | PLC | Protocol | Monitored channels | Criticality |
+|---|---|---|---|---|---|---|
+| Curing Press #1 | `CP-001` | Stage 5 — Curing | Mitsubishi Q-Series | Modbus TCP | Temperature, Pressure, Vibration | **1** |
+| Extruder #2 | `EX-002` | Stage 3A — Component Prep | Mitsubishi FX-Series | Modbus TCP | Heater-zone temp, Motor current, Screw speed | 2 |
+| Banbury Mixer #1 | `BM-001` | Stage 2 — Internal Mixing | Mitsubishi iQ-R | OPC-UA | Bearing vibration, Motor temp, Power consumption | 2 |
 
-The curing press is designated **criticality level 1**: it is the single most critical process in the line, and unplanned downtime there stalls all downstream stages.
+The curing press is designated **criticality level 1**: it is the single most critical process in the line, and unplanned downtime there stalls all downstream stages. The extruder and mixer are **criticality level 2** — significant but not line-stopping in isolation. This two-level scheme is sufficient for the three machines in the initial deployment; FR-WO-030 (§3.2.3) uses it to derive work-order priority (resolution of OI-03, §6).
 
 ### 2.2 Product Functions
 
@@ -168,8 +168,9 @@ Technicians are the constraint that shapes the UI: requirements FR-WO-040 and NF
 | A-01 | PLCs expose the required registers/nodes and permit a 1 Hz polling load without affecting control-loop timing. |
 | A-02 | A LINE Official Account and SMTP relay are provisioned and available to the backend. |
 | A-03 | Machine nameplate data and existing maintenance history are available for initial master-data load. |
-| A-04 | Threshold values are supplied by process engineering; FMMS does not derive them. |
+| A-04 | Threshold values (§6 OI-01) are author-defined engineering assumptions consistent with the R4 IoT Data Flow diagram (FMMS-DIA-002), not values validated by a real process-engineering team — this is a design-spec exercise with no live plant, so that validation is neither available nor required. |
 | A-05 | Edge Gateway hardware is powered by the plant UPS; a power event does not silently lose the gateway. |
+| A-06 | MTBF "operating time" (FR-AN-010, §6 OI-04) is defined as cumulative duration in `RUNNING` status (§3.2.5) — powered-and-running, not actual production throughput. This is a deliberate V1 simplification: distinguishing idle-but-running from producing would need a machine-state input not currently in scope. |
 | D-01 | Accurate MTBF/MTTR reporting depends on technicians closing work orders with truthful timestamps. |
 
 ### 2.6 Phase 2 candidates (not required in this release)
@@ -248,6 +249,7 @@ Requirement keywords follow RFC 2119: **shall** = mandatory, **should** = recomm
 | FR-AL-040 | A rule shall only raise an alert after the condition persists for a configurable number of consecutive samples (default 3), to suppress transient spikes. | Must |
 | FR-AL-050 | While an alert is active for a given (channel, rule), further breaches shall update the existing alert rather than create duplicates. | Must |
 | FR-AL-060 | An alert shall auto-clear when the value returns within threshold for a configurable number of consecutive samples (default 5), and the clearing shall be recorded with a timestamp. | Must |
+| FR-AL-065 | If a `WARNING` alert has not cleared after 5 consecutive samples (the same count used for auto-clear, FR-AL-060), the system shall automatically create a work order per FR-WO-015, so a persistent early-warning condition is not left unaddressed while a transient one does not create unnecessary work. | Must |
 | FR-AL-070 | The system shall assign alert severity as `WARNING` or `CRITICAL` derived from the breached level. | Must |
 | FR-AL-080 | A Supervisor shall be able to acknowledge an active alert; acknowledgement shall record the user and timestamp and suppress repeat notifications. | Must |
 | FR-AL-090 | The system shall notify subscribed users of a new `CRITICAL` alert via in-app notification, LINE, and email within 30 seconds of detection. | Must |
@@ -258,6 +260,7 @@ Requirement keywords follow RFC 2119: **shall** = mandatory, **should** = recomm
 | ID | Requirement | Priority |
 |---|---|---|
 | FR-WO-010 | The system shall automatically create a work order when a `CRITICAL` alert is raised and no open work order already exists for that machine and channel. | Must |
+| FR-WO-015 | A work order created from an escalated `WARNING` alert (FR-AL-065) shall follow the same linkage and pre-population rules as FR-WO-020, tagged with origin `WARNING_ESCALATION` to distinguish it from `CRITICAL`-origin work orders in reporting (FR-AN-040). | Must |
 | FR-WO-020 | Automatically created work orders shall be linked to the originating alert and pre-populated with machine, channel, trigger value, threshold, and detection time. | Must |
 | FR-WO-030 | Work-order priority shall be derived from alert severity and machine criticality level; the mapping shall be configurable. | Must |
 | FR-WO-040 | A technician shall be able to advance a work order through its lifecycle using at most three taps, without free-text entry, up to the point of closure. | Must |
@@ -270,6 +273,13 @@ Requirement keywords follow RFC 2119: **shall** = mandatory, **should** = recomm
 | FR-WO-110 | A technician shall be able to attach photographs to a work order. | Should |
 | FR-WO-120 | Work orders shall be filterable by status, priority, machine, assignee, and date range. | Must |
 | FR-WO-130 | An unassigned work order older than a configurable escalation period shall notify the Supervisor's manager. | Should |
+
+**Default priority/SLA mapping (FR-WO-030 initial configuration, resolves OI-03):**
+
+| Alert severity | Criticality 1 (Curing Press) | Criticality 2 (other machines) |
+|---|---|---|
+| `CRITICAL` | **Urgent** — 1 h SLA | **High** — 4 h SLA |
+| `WARNING` (escalated, FR-AL-065) | **High** — 4 h SLA | **Medium** — 24 h SLA |
 
 #### 3.2.4 Preventive Maintenance (FR-PM)
 
@@ -303,6 +313,8 @@ Requirement keywords follow RFC 2119: **shall** = mandatory, **should** = recomm
 | FR-AN-060 | Any report shall be exportable to PDF and Excel. | Must |
 | FR-AN-070 | Reports shall be filterable by date range, machine, production stage, and technician. | Must |
 | FR-AN-080 | The system shall report SLA compliance as the percentage of work orders resolved within their SLA. | Should |
+
+**Operating-time definition (FR-AN-010, resolves OI-04):** "operating time" is cumulative duration in `RUNNING` status (§3.2.5) — see A-06, §2.5.
 
 #### 3.2.7 Administration & Security (FR-AD)
 
@@ -427,13 +439,15 @@ Each requirement traces forward to a use case in [02-System-Analysis.md](02-Syst
 
 ## 6. Open Issues
 
-| ID | Issue | Owner | Needed by |
-|---|---|---|---|
-| OI-01 | Confirm threshold values for all channels with process engineering; the values in R4 are illustrative operating points, not agreed limits. | Process Eng. | Before design freeze |
-| OI-02 | Confirm whether a `WARNING` alert should create a work order or only notify. Current spec: notify only. | Maintenance Mgr. | Before design freeze |
-| OI-03 | Confirm SLA targets per priority level. | Maintenance Mgr. | Before design freeze |
-| OI-04 | Confirm whether "operating time" for MTBF means powered-on time or producing time — the two give materially different numbers. | Production Mgr. | Before FR-AN implementation |
-| OI-05 | Confirm LINE OA availability, or select an alternative push channel. | Plant IT | Before FR-AL-090 |
+All five issues below were open in Draft v1.0, addressed to plant roles (Process Eng., Maintenance Mgr., Production Mgr., Plant IT) that do not exist for this project — this is a design-spec portfolio exercise, not a live deployment. Each issue was therefore resolved by the author as an explicit design decision rather than left pending indefinitely. Resolved 2026-08-21.
+
+| ID | Issue | Resolution |
+|---|---|---|
+| OI-01 | Confirm threshold values for all channels with process engineering; the values in R4 are illustrative operating points, not agreed limits. | **Resolved as A-04** (§2.5): values are author-defined assumptions sourced from the R4 diagram, not externally validated — by design. CP-001 temperature and vibration critical values follow R4 (`> 200 °C`, `> 5.0 mm/s`); remaining per-channel values will be documented incrementally using the same assumption-based approach. |
+| OI-02 | Confirm whether a `WARNING` alert should create a work order or only notify. Current spec: notify only. | **Resolved as FR-AL-065 / FR-WO-015**: neither "notify only" nor "always create a work order." A `WARNING` that persists 5 consecutive samples without clearing auto-creates a work order (reusing the FR-AL-060 auto-clear count for consistency); a transient `WARNING` that clears on its own does not. |
+| OI-03 | Confirm SLA targets per priority level. | **Resolved** — see the priority/SLA mapping table under FR-WO-030 (§3.2.3): alert severity × machine criticality level gives four SLA tiers from 1 h (Urgent) to 24 h (Medium). |
+| OI-04 | Confirm whether "operating time" for MTBF means powered-on time or producing time — the two give materially different numbers. | **Resolved as A-06** (§2.5): powered-on (`RUNNING`-status) time, not producing time — a deliberate V1 simplification, flagged as a known accuracy tradeoff since distinguishing idle-but-running from producing needs a machine-state input not currently in scope. |
+| OI-05 | Confirm LINE OA availability, or select an alternative push channel. | **Resolved** — LINE OA confirmed per the R4 diagram's Alert Engine (Line OA · Email · Popup); FR-AL-090 already specifies this. No change needed. |
 
 ---
 
@@ -442,3 +456,4 @@ Each requirement traces forward to a use case in [02-System-Analysis.md](02-Syst
 | Version | Date | Author | Change |
 |---|---|---|---|
 | 1.0 | 2026-08-16 | Warut Mumchanda | Initial specification derived from process and architecture diagrams R3–R5 |
+| 1.1 | 2026-08-21 | Warut Mumchanda | Resolved all 5 open issues from v1.0 (§6): added FR-AL-065/FR-WO-015 (WARNING-persistence escalation), priority/SLA mapping table (FR-WO-030), criticality levels for EX-002/BM-001, updated A-04 and added A-06 (threshold-value provenance, MTBF operating-time definition) |
