@@ -125,6 +125,24 @@ flowchart TB
 
 The curing press is designated **criticality level 1**: it is the single most critical process in the line, and unplanned downtime there stalls all downstream stages. The extruder and mixer are **criticality level 2** — significant but not line-stopping in isolation. The priority rule (BR-05, [02-System-Analysis.md](02-System-Analysis.md) §8) treats levels 2 and 3 identically, so a three-level scale exists for future machines without changing behaviour for these two; FR-WO-030 (§3.2.3) uses it to derive work-order priority (resolution of OI-03, §6).
 
+**Threshold values (illustrative, resolves OI-01 — see A-04, §2.5):**
+
+Two values already existed from earlier design work and are kept as-is: `TEMP_MOLD` (warn 195 °C / critical 200 °C, persist count 3, [02-System-Analysis.md](02-System-Analysis.md) §7.1) and CP-001 vibration critical (`> 5.0 mm/s`, R4 diagram). Every other value below is new, derived by one explicit rule so it stays defensible: **critical = normal reading ± 20%, warning = normal reading ± 10%**, in the direction of the failure risk already listed for that machine in the production-process diagram (R3) — e.g. curing-press pressure risk is "loss / drop," so its thresholds sit below the normal reading, not above.
+
+| Machine | Channel | Normal reading (R4) | Warning | Critical | Direction |
+|---|---|---|---|---|---|
+| CP-001 | Temperature (`TEMP_MOLD`) | 170–180 °C | `> 195 °C` | `> 200 °C` | high (existing) |
+| CP-001 | Pressure | 200 bar | `< 180 bar` | `< 160 bar` | low — loss/drop risk |
+| CP-001 | Vibration | 2.5 mm/s | `> 3.75 mm/s`* | `> 5.0 mm/s` | high (critical existing) |
+| EX-002 | Heater-zone temp | 165 °C | `> 180 °C` | `> 200 °C` | high — heater failure risk |
+| EX-002 | Motor current | 42 A | `> 46 A` | `> 50 A` | high — screw-clogging risk |
+| EX-002 | Screw speed | 1450 rpm | `< 1300 rpm` | `< 1150 rpm` | low — screw-clogging risk |
+| BM-001 | Bearing vibration | 3.1 mm/s | `> 3.4 mm/s` | `> 3.7 mm/s` | high — bearing-wear risk |
+| BM-001 | Motor temp | 72 °C | `> 80 °C` | `> 85 °C` | high — temp-deviation risk |
+| BM-001 | Power consumption | 18.4 kW | `> 20 kW` | `> 22 kW` | high — rotor-irregularity risk |
+
+*CP-001 vibration warning is the midpoint between the normal reading and the pre-existing critical value, not the ±10% rule — the critical value was fixed externally (R4), so the ±20% derivation doesn't apply to it.
+
 ### 2.2 Product Functions
 
 | # | Capability | Summary |
@@ -445,7 +463,7 @@ All five issues below were open in Draft v1.0, addressed to plant roles (Process
 
 | ID | Issue | Resolution |
 |---|---|---|
-| OI-01 | Confirm threshold values for all channels with process engineering; the values in R4 are illustrative operating points, not agreed limits. | **Resolved as A-04** (§2.5): values are author-defined assumptions sourced from the R4 diagram and [02-System-Analysis.md](02-System-Analysis.md) §7.1, not externally validated — by design. Confirmed so far: CP-001 `TEMP_MOLD` warn 195 °C / critical 200 °C, persist count 3 (§7.1 sequence); CP-001 vibration critical `> 5.0 mm/s` (R4). Remaining per-channel values (CP-001 pressure; all EX-002 and BM-001 channels) will be documented incrementally using the same assumption-based approach. |
+| OI-01 | Confirm threshold values for all channels with process engineering; the values in R4 are illustrative operating points, not agreed limits. | **Resolved as A-04** (§2.5): values are author-defined assumptions, not externally validated — by design. Full per-channel table (all 9 channels) is in §2.1, "Threshold values (illustrative)"; two values (CP-001 `TEMP_MOLD`, CP-001 vibration critical) come from earlier R4/sequence-diagram work, the rest derived by one explicit ±10 %/±20 % rule stated there. |
 | OI-02 | Confirm whether a `WARNING` alert should create a work order or only notify. Current spec: notify only. | **Resolved as FR-AL-065 / FR-WO-015**: neither "notify only" nor "always create a work order." A `WARNING` that persists 5 consecutive samples without clearing auto-creates a work order (reusing the FR-AL-060 auto-clear count for consistency); a transient `WARNING` that clears on its own does not. This also reconciles a pre-existing inconsistency between the §6.1/§6.2 flowcharts (WARNING never auto-created) and BR-05 (already defined a priority for `WARNING`, implying it should be able to reach a work order) in [02-System-Analysis.md](02-System-Analysis.md) — both diagrams updated to match. |
 | OI-03 | Confirm SLA targets per priority level. | **Resolved** — see the priority/SLA mapping table under FR-WO-030 (§3.2.3), which mirrors BR-05/BR-06 ([02-System-Analysis.md](02-System-Analysis.md) §8, already fully specified there): four SLA tiers, 1 h (Urgent) to 72 h (Low, manual work orders only). |
 | OI-04 | Confirm whether "operating time" for MTBF means powered-on time or producing time — the two give materially different numbers. | **Resolved as A-06** (§2.5): powered-on (`RUNNING`-status) time, not producing time — a deliberate V1 simplification, flagged as a known accuracy tradeoff since distinguishing idle-but-running from producing needs a machine-state input not currently in scope. |
@@ -458,4 +476,5 @@ All five issues below were open in Draft v1.0, addressed to plant roles (Process
 | Version | Date | Author | Change |
 |---|---|---|---|
 | 1.0 | 2026-08-16 | Warut Mumchanda | Initial specification derived from process and architecture diagrams R3–R5 |
-| 1.1 | 2026-08-21 | Warut Mumchanda | Resolved all 5 open issues from v1.0 (§6): added FR-AL-065/FR-WO-015 (WARNING-persistence escalation), priority/SLA mapping table (FR-WO-030), criticality levels for EX-002/BM-001, updated A-04 and added A-06 (threshold-value provenance, MTBF operating-time definition) |
+| 1.1 | 2026-08-21 | Warut Mumchanda | Resolved all 5 open issues from v1.0 (§6): added FR-AL-065/FR-WO-015 (WARNING-persistence escalation), priority/SLA mapping table (FR-WO-030), criticality levels for EX-002/BM-001, updated A-04 and added A-06 (threshold-value provenance, MTBF operating-time definition); reconciled with pre-existing content in 02-System-Analysis.md and 03-System-Design.md (BR-05/BR-06, UC-03, `ShouldRaiseWorkOrder()`) |
+| 1.2 | 2026-08-21 | Warut Mumchanda | Filled in the full per-channel threshold table (§2.1) for all 9 monitored channels — previously only CP-001 temperature and vibration had values |
