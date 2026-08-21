@@ -331,6 +331,8 @@ classDiagram
 
 Aggregate roots are `Machine`, `Alert`, `WorkOrder`, `MaintenanceSchedule`, and `User`. `WorkOrderHistory` is owned by the `WorkOrder` aggregate — it is never written independently, which is what makes the audit trail trustworthy.
 
+`Alert.ShouldRaiseWorkOrder()` returns true when `Severity = CRITICAL`, or when `Severity = WARNING` and `ConsecutiveBreaches` has reached the escalate-count (FR-AL-065, default 5 — the same field already used for the clear-count check, read in the opposite direction). No new field was needed for this: the existing `ConsecutiveBreaches` counter already tracks exactly what the escalation rule needs.
+
 ---
 
 ## 4. State Machines

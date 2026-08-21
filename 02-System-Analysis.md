@@ -184,18 +184,18 @@ The four use cases below carry the highest risk and the most business value. The
 | **ID** | UC-03 |
 | **Primary actor** | System — Alert Engine |
 | **Stakeholders** | Supervisor, Technician, Production Manager |
-| **Preconditions** | A `CRITICAL` alert has been raised and confirmed by the persistence-count rule |
-| **Postconditions** | A work order exists in `NEW` status, linked to the alert, with priority and SLA due time set; notifications dispatched |
-| **Trigger** | Alert Engine raises a `CRITICAL` alert (from UC-14 step 11a) |
+| **Preconditions** | A `CRITICAL` alert has been raised and confirmed by the persistence-count rule, **or** a `WARNING` alert has remained active, unclearing, for the escalate-count (FR-AL-065, default 5 samples) |
+| **Postconditions** | A work order exists in `NEW` status, linked to the alert, with priority and SLA due time set; notifications dispatched. Origin (`CRITICAL` vs. escalated `WARNING`, FR-WO-015) is read from the linked alert's `Severity` — no separate field on the work order. |
+| **Trigger** | Alert Engine raises a `CRITICAL` alert (from UC-14 step 11a), **or** an active `WARNING` alert reaches its escalation threshold without clearing (FR-AL-065) |
 
 **Main success scenario**
 
-1. Alert Engine receives a confirmed `CRITICAL` alert.
+1. Alert Engine receives a confirmed `CRITICAL` alert, or a `WARNING` alert that has just reached its escalation threshold.
 2. System checks for an existing open work order for the same machine and channel.
 3. System determines priority from the alert severity × machine criticality matrix (§8, BR-05).
 4. System calculates the SLA due time from priority (§8, BR-06).
 5. System generates a work-order number using the pattern `WO-YYYYMM-nnnn`.
-6. System creates the work order in `NEW` status, pre-populating machine, channel, trigger value, threshold value, and detection timestamp.
+6. System creates the work order in `NEW` status, pre-populating machine, channel, trigger value, threshold value, and detection timestamp. Origin is not stored separately (FR-WO-015) — it is read from the linked alert's severity.
 7. System links the work order to the originating alert.
 8. System writes the creation event to the work-order history log.
 9. System invokes **UC-15** to notify the on-shift Supervisor via in-app, LINE, and email.
@@ -443,11 +443,14 @@ flowchart TD
     PERSIST_CNT -->|No| PUSH["Update machine status<br/>Push to dashboards"]
     PERSIST_CNT -->|Yes| EXISTS{"Alert already<br/>active?"}
     EXISTS -->|Yes| UPDATE["Update existing alert<br/>no duplicate"]
-    UPDATE --> PUSH
+    UPDATE --> ESCCHK{"WARNING, still active for<br/>escalateCount samples<br/>(= clearCount, default 5),<br/>not yet escalated?"}
+    ESCCHK -->|Yes| UC03B["Invoke UC-03<br/>Auto-create work order<br/>origin WARNING_ESCALATION<br/>(FR-AL-065 / FR-WO-015)"]
+    UC03B --> NOTIFY
+    ESCCHK -->|No| PUSH
     EXISTS -->|No| RAISE["Raise alert<br/>assign severity"]
     RAISE --> SEV{"Severity =<br/>CRITICAL?"}
     SEV -->|No| NOTIFY["Notify subscribers"]
-    SEV -->|Yes| UC03["Invoke UC-03<br/>Auto-create work order"]
+    SEV -->|Yes| UC03["Invoke UC-03<br/>Auto-create work order<br/>origin CRITICAL"]
     UC03 --> NOTIFY
     NOTIFY --> PUSH
     PUSH --> END(["Done"])
@@ -458,7 +461,7 @@ flowchart TD
 ```mermaid
 flowchart TD
     A(["Trigger"]) --> B{"Source?"}
-    B -->|Critical alert| C["Auto-create · UC-03"]
+    B -->|Critical alert, or Warning<br/>persisting 5 samples| C["Auto-create · UC-03<br/>(FR-WO-010 / FR-WO-015)"]
     B -->|Schedule due| D["Preventive create · UC-13"]
     B -->|Human observation| E["Manual create · UC-16"]
     C --> F["Status: NEW"]
@@ -675,7 +678,7 @@ sequenceDiagram
 | **BR-03** | An alert clears only after `clearCount` consecutive in-range samples (default 5). The asymmetry is deliberate — be quick to alarm, slow to relax. |
 | **BR-04** | At most one active alert may exist per (sensor channel, threshold rule) pair. |
 | **BR-05** | Work-order priority is derived from severity × machine criticality: <br/>`CRITICAL` + criticality 1 → **URGENT** · `CRITICAL` + criticality 2–3 → **HIGH** · `WARNING` + criticality 1 → **HIGH** · `WARNING` + criticality 2–3 → **MEDIUM** |
-| **BR-06** | SLA response targets by priority: URGENT 1 h · HIGH 4 h · MEDIUM 24 h · LOW 72 h. *(Subject to OI-03.)* |
+| **BR-06** | SLA response targets by priority: URGENT 1 h · HIGH 4 h · MEDIUM 24 h · LOW 72 h. LOW applies to manually-created work orders (FR-WO-100) with no alert origin; BR-05 never derives LOW from an alert. *(Resolved 2026-08-21 — see [01-SRS.md](01-SRS.md) §6 OI-03.)* |
 | **BR-07** | At most one open work order may exist per (machine, sensor channel). Subsequent alerts attach to it. |
 | **BR-08** | The SLA clock pauses while a work order is `ON_HOLD` and resumes on return to `IN_PROGRESS`. |
 | **BR-09** | Closure requires a root-cause category and an action-taken note. `UNDER_INVESTIGATION` is a valid root cause and flags the machine for follow-up. |

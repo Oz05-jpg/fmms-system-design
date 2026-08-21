@@ -36,7 +36,7 @@ flowchart TB
         API["API CONTROLLER<br/>POST /api/v1/iot/readings<br/>Authenticate gateway · validate schema<br/>Rate limit, 429 on excess"]
         ING["INGESTION SERVICE<br/>Resolve master data<br/>Drop duplicates on machine plus channel plus timestamp<br/>Persist readings"]
         AE["ALERT ENGINE<br/>Authoritative threshold evaluation<br/>Persist count 3 to raise, clear count 5 to clear<br/>Deduplicate against active alert"]
-        WOS["WORK ORDER SERVICE<br/>Auto-create on critical alert<br/>Priority from severity x criticality<br/>SLA due time · immutable history"]
+        WOS["WORK ORDER SERVICE<br/>Auto-create on critical alert, or on<br/>warning unclearing for 5 samples<br/>Priority from severity x criticality<br/>SLA due time · immutable history"]
         NOTS["NOTIFICATION SERVICE<br/>Transactional outbox<br/>Retry with backoff, dead-letter"]
         API --> ING --> AE --> WOS --> NOTS
     end

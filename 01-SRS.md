@@ -123,7 +123,7 @@ flowchart TB
 | Extruder #2 | `EX-002` | Stage 3A — Component Prep | Mitsubishi FX-Series | Modbus TCP | Heater-zone temp, Motor current, Screw speed | 2 |
 | Banbury Mixer #1 | `BM-001` | Stage 2 — Internal Mixing | Mitsubishi iQ-R | OPC-UA | Bearing vibration, Motor temp, Power consumption | 2 |
 
-The curing press is designated **criticality level 1**: it is the single most critical process in the line, and unplanned downtime there stalls all downstream stages. The extruder and mixer are **criticality level 2** — significant but not line-stopping in isolation. This two-level scheme is sufficient for the three machines in the initial deployment; FR-WO-030 (§3.2.3) uses it to derive work-order priority (resolution of OI-03, §6).
+The curing press is designated **criticality level 1**: it is the single most critical process in the line, and unplanned downtime there stalls all downstream stages. The extruder and mixer are **criticality level 2** — significant but not line-stopping in isolation. The priority rule (BR-05, [02-System-Analysis.md](02-System-Analysis.md) §8) treats levels 2 and 3 identically, so a three-level scale exists for future machines without changing behaviour for these two; FR-WO-030 (§3.2.3) uses it to derive work-order priority (resolution of OI-03, §6).
 
 ### 2.2 Product Functions
 
@@ -260,7 +260,7 @@ Requirement keywords follow RFC 2119: **shall** = mandatory, **should** = recomm
 | ID | Requirement | Priority |
 |---|---|---|
 | FR-WO-010 | The system shall automatically create a work order when a `CRITICAL` alert is raised and no open work order already exists for that machine and channel. | Must |
-| FR-WO-015 | A work order created from an escalated `WARNING` alert (FR-AL-065) shall follow the same linkage and pre-population rules as FR-WO-020, tagged with origin `WARNING_ESCALATION` to distinguish it from `CRITICAL`-origin work orders in reporting (FR-AN-040). | Must |
+| FR-WO-015 | A work order created from an escalated `WARNING` alert (FR-AL-065) shall follow the same linkage and pre-population rules as FR-WO-020. Its origin is distinguishable from a `CRITICAL`-origin work order via the linked alert's `Severity` (no separate work-order field is needed), which reporting (FR-AN-040) can use to break down escalated-warning vs. critical work orders. | Must |
 | FR-WO-020 | Automatically created work orders shall be linked to the originating alert and pre-populated with machine, channel, trigger value, threshold, and detection time. | Must |
 | FR-WO-030 | Work-order priority shall be derived from alert severity and machine criticality level; the mapping shall be configurable. | Must |
 | FR-WO-040 | A technician shall be able to advance a work order through its lifecycle using at most three taps, without free-text entry, up to the point of closure. | Must |
@@ -274,12 +274,14 @@ Requirement keywords follow RFC 2119: **shall** = mandatory, **should** = recomm
 | FR-WO-120 | Work orders shall be filterable by status, priority, machine, assignee, and date range. | Must |
 | FR-WO-130 | An unassigned work order older than a configurable escalation period shall notify the Supervisor's manager. | Should |
 
-**Default priority/SLA mapping (FR-WO-030 initial configuration, resolves OI-03):**
+**Default priority/SLA mapping (FR-WO-030 initial configuration, resolves OI-03)** — this mirrors BR-05/BR-06 in [02-System-Analysis.md](02-System-Analysis.md) §8, the canonical source; reproduced here so the SRS is self-contained:
 
-| Alert severity | Criticality 1 (Curing Press) | Criticality 2 (other machines) |
+| Alert severity | Criticality 1 (Curing Press) | Criticality 2–3 (other machines) |
 |---|---|---|
 | `CRITICAL` | **Urgent** — 1 h SLA | **High** — 4 h SLA |
 | `WARNING` (escalated, FR-AL-065) | **High** — 4 h SLA | **Medium** — 24 h SLA |
+
+A fourth tier, **Low — 72 h SLA**, applies only to manually-created work orders (FR-WO-100) with no alert origin; no alert severity maps to Low.
 
 #### 3.2.4 Preventive Maintenance (FR-PM)
 
@@ -443,9 +445,9 @@ All five issues below were open in Draft v1.0, addressed to plant roles (Process
 
 | ID | Issue | Resolution |
 |---|---|---|
-| OI-01 | Confirm threshold values for all channels with process engineering; the values in R4 are illustrative operating points, not agreed limits. | **Resolved as A-04** (§2.5): values are author-defined assumptions sourced from the R4 diagram, not externally validated — by design. CP-001 temperature and vibration critical values follow R4 (`> 200 °C`, `> 5.0 mm/s`); remaining per-channel values will be documented incrementally using the same assumption-based approach. |
-| OI-02 | Confirm whether a `WARNING` alert should create a work order or only notify. Current spec: notify only. | **Resolved as FR-AL-065 / FR-WO-015**: neither "notify only" nor "always create a work order." A `WARNING` that persists 5 consecutive samples without clearing auto-creates a work order (reusing the FR-AL-060 auto-clear count for consistency); a transient `WARNING` that clears on its own does not. |
-| OI-03 | Confirm SLA targets per priority level. | **Resolved** — see the priority/SLA mapping table under FR-WO-030 (§3.2.3): alert severity × machine criticality level gives four SLA tiers from 1 h (Urgent) to 24 h (Medium). |
+| OI-01 | Confirm threshold values for all channels with process engineering; the values in R4 are illustrative operating points, not agreed limits. | **Resolved as A-04** (§2.5): values are author-defined assumptions sourced from the R4 diagram and [02-System-Analysis.md](02-System-Analysis.md) §7.1, not externally validated — by design. Confirmed so far: CP-001 `TEMP_MOLD` warn 195 °C / critical 200 °C, persist count 3 (§7.1 sequence); CP-001 vibration critical `> 5.0 mm/s` (R4). Remaining per-channel values (CP-001 pressure; all EX-002 and BM-001 channels) will be documented incrementally using the same assumption-based approach. |
+| OI-02 | Confirm whether a `WARNING` alert should create a work order or only notify. Current spec: notify only. | **Resolved as FR-AL-065 / FR-WO-015**: neither "notify only" nor "always create a work order." A `WARNING` that persists 5 consecutive samples without clearing auto-creates a work order (reusing the FR-AL-060 auto-clear count for consistency); a transient `WARNING` that clears on its own does not. This also reconciles a pre-existing inconsistency between the §6.1/§6.2 flowcharts (WARNING never auto-created) and BR-05 (already defined a priority for `WARNING`, implying it should be able to reach a work order) in [02-System-Analysis.md](02-System-Analysis.md) — both diagrams updated to match. |
+| OI-03 | Confirm SLA targets per priority level. | **Resolved** — see the priority/SLA mapping table under FR-WO-030 (§3.2.3), which mirrors BR-05/BR-06 ([02-System-Analysis.md](02-System-Analysis.md) §8, already fully specified there): four SLA tiers, 1 h (Urgent) to 72 h (Low, manual work orders only). |
 | OI-04 | Confirm whether "operating time" for MTBF means powered-on time or producing time — the two give materially different numbers. | **Resolved as A-06** (§2.5): powered-on (`RUNNING`-status) time, not producing time — a deliberate V1 simplification, flagged as a known accuracy tradeoff since distinguishing idle-but-running from producing needs a machine-state input not currently in scope. |
 | OI-05 | Confirm LINE OA availability, or select an alternative push channel. | **Resolved** — LINE OA confirmed per the R4 diagram's Alert Engine (Line OA · Email · Popup); FR-AL-090 already specifies this. No change needed. |
 
