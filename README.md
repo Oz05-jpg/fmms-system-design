@@ -22,7 +22,26 @@ Read in order. Each document traces forward to the next; §5 of the SRS, §9 of 
 
 ---
 
+## Design vs what is built
+
+The design below is deliberately larger than the application built from it. Code lives in separate repositories:
+
+| Repo | Role |
+|---|---|
+| [FMMS-Machine-Monitoring](https://github.com/Oz05-jpg/FMMS-Machine-Monitoring) | The main portfolio build: a smaller scope (single ASP.NET Core MVC app, simulated sensor data) re-designed from this spec |
+| [FMMS-Core](https://github.com/Oz05-jpg/FMMS-Core) | A full-feature base built ticket by ticket while learning |
+
+| | Built app (FMMS-Machine-Monitoring) | Design capacity (this repo) |
+|---|---|---|
+| Machines / channels | 3 machines, 9 simulated channels | at least 100 machines, 500 channels (NFR-PERF-060) |
+| Load | one simulated reading per channel every 5 s | ≈ 43 M readings/day (SRS capacity basis) |
+| Architecture | single MVC app + background services | 4 layers: edge gateway, backend, time-series store, React SPA |
+
+Everything labelled *Target* below is design intent, not shipped functionality.
+
 ## System at a glance
+
+> **Target architecture (design capacity).** The diagram shows the full design. The built application implements a smaller version of it.
 
 ```mermaid
 flowchart LR
@@ -51,7 +70,7 @@ flowchart LR
     style L4 fill:#3d1e3f,stroke:#c94ad9,color:#fff
 ```
 
-**Monitored equipment (initial deployment)**
+**Monitored equipment (target initial deployment — simulated in the built app)**
 
 | Machine | Code | Stage | PLC | Protocol | Channels |
 |---|---|---|---|---|---|
@@ -98,4 +117,4 @@ Diagrams are Mermaid, rendered natively by GitHub. UML 2.5 conventions: `«inclu
 
 ## Status
 
-Draft v1.0 — 2026-08-16. Five open issues are listed in [SRS §6](01-SRS.md#6-open-issues); all require stakeholder confirmation before design freeze.
+Design study, latest revision **v1.2 (2026-08-21)** — see the [revision history](01-SRS.md#revision-history). The five open issues from v1.0 are resolved in [SRS §6](01-SRS.md#6-open-issues) as documented author assumptions (for example illustrative threshold values), not as values confirmed by a plant. This repository contains design documents only, no code.
